@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Zenkai Study // Guild Tracker</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #0b0f19;
+      color: #e2e8f0;
+      background-image: radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.12), transparent 35%),
+                        radial-gradient(circle at 85% 85%, rgba(236, 72, 153, 0.10), transparent 35%);
+    }
+    .font-display { font-family: 'Orbitron', sans-serif; }
+    .glass-panel {
+      background: rgba(17, 24, 39, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    @keyframes floatAura {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float { animation: floatAura 3.5s ease-in-out infinite; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
+</head>
+<body class="min-h-screen pb-10">
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-30 glass-panel border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-500 to-fuchsia-600 flex items-center justify-center font-display font-black text-white shadow-lg shadow-indigo-500/30">Z</div>
+        <div>
+          <h1 class="font-display font-bold text-sm sm:text-base tracking-wider text-white">ZENKAI STUDY</h1>
+          <p class="text-[11px] text-slate-400">Guild Focus &amp; Boss Deadlines</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">
+          🔥 <span id="streak-days">4</span>d Streak (<span id="streak-mult">1.2x</span> XP)
+        </span>
+        <button onclick="resetAllData()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 text-[11px] border border-slate-700" title="Reset saved progress">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Urgent Deadline Alert Banner -->
+  <div id="alert-banner" class="hidden max-w-6xl mx-auto px-4 mt-4">
+    <div class="rounded-xl bg-rose-950/80 border border-rose-500/50 px-4 py-3 flex items-center justify-between gap-3 shadow-lg shadow-rose-950/50">
+      <div class="flex items-center gap-2.5">
+        <span class="text-xl">🚨</span>
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-rose-300">Boss Deadline Approaching!</p>
+          <p id="alert-banner-text" class="text-sm text-white font-medium"></p>
+        </div>
+      </div>
+      <button onclick="dismissAlert()" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- Main Grid -->
+  <main class="max-w-6xl mx-auto px-4 mt-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- LEFT COLUMN: Rank-Reactive Hunter Profile -->
+    <section class="lg:col-span-4 glass-panel rounded-2xl p-5 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-bold uppercase tracking-widest text-indigo-400">Hunter Status</span>
+          <select id="archetype-select" onchange="changeArchetype(this.value)" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-2 py-1 text-slate-200 focus:outline-none">
+            <option value="Code Samurai">⚔️ Code Samurai</option>
+            <option value="Algo Mage">🔮 Algo Mage</option>
+            <option value="System Tactician">🛡️ System Tactician</option>
+          </select>
+        </div>
+
+        <!-- Avatar Card -->
+        <div id="avatar-frame" class="relative rounded-2xl p-5 bg-slate-900/90 border-2 border-slate-700 flex flex-col items-center text-center transition-all duration-500">
+          <span id="rank-badge" class="px-3 py-0.5 rounded-full text-xs font-display font-bold tracking-wider bg-slate-800 text-slate-300 border border-slate-600 mb-3">
+            E-RANK APPRENTICE
+          </span>
+
+          <!-- Dynamic SVG Character -->
+          <div class="animate-float my-1">
+            <svg id="hunter-svg" width="120" height="120" viewBox="0 0 120 120">
+              <defs>
+                <radialGradient id="auraGrad" cx="50%" cy="50%" r="50%">
+                  <stop id="aura-stop-1" offset="0%" stop-color="#64748b" stop-opacity="0.45"/>
+                  <stop offset="100%" stop-color="#64748b" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <circle id="aura-circle" cx="60" cy="60" r="56" fill="url(#auraGrad)" />
+              <!-- Cloak -->
+              <path d="M28 108 C28 82, 92 82, 92 108 Z" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+              <!-- Head -->
+              <circle cx="60" cy="54" r="24" fill="#fde68a"/>
+              <!-- Hair -->
+              <path d="M35 48 C35 26, 85 26, 85 48 C78 38, 68 36, 60 40 C52 36, 42 38, 35 48 Z" fill="#0f172a"/>
+              <!-- Headband -->
+              <rect id="headband-color" x="36" y="42" width="48" height="7" rx="3" fill="#64748b"/>
+              <rect x="52" y="41" width="16" height="9" rx="2" fill="#cbd5e1"/>
+              <!-- Eyes -->
+              <circle id="eye-left" cx="51" cy="56" r="2.8" fill="#0f172a"/>
+              <circle id="eye-right" cx="69" cy="56" r="2.8" fill="#0f172a"/>
+              <!-- Determined Smile -->
+              <path d="M54 66 Q60 70 66 66" stroke="#0f172a" stroke-width="2" fill="none" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <h2 id="hunter-title" class="font-display font-bold text-lg text-white mt-1">Code Samurai</h2>
+          <p id="rank-perk" class="text-xs text-slate-400 mt-0.5">Base Focus Aura • +0% Bonus XP</p>
+        </div>
+
+        <!-- XP Progress Bar -->
+        <div class="mt-4">
+          <div class="flex justify-between text-xs font-semibold mb-1.5">
+            <span class="text-slate-300">XP Progress</span>
+            <span class="text-indigo-400 tabular-nums"><span id="xp-current">120</span> / <span id="xp-next">300</span> XP</span>
+          </div>
+          <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden p-0.5 border border-slate-700">
+            <div id="xp-bar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-fuchsia-500 transition-all duration-500" style="width: 40%;"></div>
+          </div>
+          <p id="xp-remaining-text" class="text-[11px] text-slate-400 mt-1.5 text-right">180 XP to D-Rank Scout</p>
+        </div>
+      </div>
+
+      <!-- Mini Stats -->
+      <div class="grid grid-cols-2 gap-2.5 mt-4 pt-4 border-t border-slate-800">
+        <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-800">
+          <p class="text-[11px] text-slate-400">Total Focus</p>
+          <p id="total-hours" class="font-display font-bold text-base text-white mt-0.5">4.5 hrs</p>
+        </div>
+        <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-800">
+          <p class="text-[11px] text-slate-400">Bosses Cleared</p>
+          <p id="bosses-cleared" class="font-display font-bold text-base text-emerald-400 mt-0.5">3</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- CENTER COLUMN: Focus Timer + Boss Deadlines -->
+    <section class="lg:col-span-5 flex flex-col gap-5">
+
+      <!-- Focus Timer Card -->
+      <div class="glass-panel rounded-2xl p-5 text-center">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-bold uppercase tracking-widest text-fuchsia-400">Focus Chamber</span>
+          <select id="subject-select" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-2.5 py-1 text-slate-200 focus:outline-none">
+            <option value="DSA & Algorithms">DSA &amp; Algorithms</option>
+            <option value="Discrete Math">Discrete Math</option>
+            <option value="GATE CSE Prep">GATE CSE Prep</option>
+            <option value="Web & App Dev">Web &amp; App Dev</option>
+          </select>
+        </div>
+
+        <!-- Preset Pills -->
+        <div class="flex justify-center gap-2 mb-4">
+          <button onclick="setTimerMinutes(25)" class="preset-btn px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white">25m Pomodoro</button>
+          <button onclick="setTimerMinutes(50)" class="preset-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">50m Deep</button>
+          <button onclick="startDemoSprint()" class="px-3 py-1 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30">⚡ 5s Demo</button>
+        </div>
+
+        <!-- Circular Countdown -->
+        <div class="relative w-44 h-44 mx-auto my-2 flex items-center justify-center">
+          <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" stroke="#1e293b" stroke-width="8" fill="none" />
+            <circle id="timer-ring" cx="60" cy="60" r="52" stroke="#818cf8" stroke-width="8" fill="none"
+                    stroke-dasharray="326.7" stroke-dashoffset="0" stroke-linecap="round" class="transition-all duration-300" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center">
+            <span id="timer-display" class="font-display font-black text-3xl text-white tabular-nums">25:00</span>
+            <span id="timer-reward-preview" class="text-[11px] text-indigo-300 font-semibold mt-1">+60 XP Reward</span>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex justify-center gap-3 mt-4">
+          <button id="timer-toggle-btn" onclick="toggleTimer()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30">
+            ▶ Start Focus
+          </button>
+          <button onclick="resetTimer()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm border border-slate-700">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Daily Work & Boss Deadlines Card -->
+      <div class="glass-panel rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-widest text-rose-400">Boss Deadlines</span>
+            <h3 class="font-bold text-sm text-white">Daily Work &amp; Due Timers</h3>
+          </div>
+          <button onclick="testAlarm()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 border border-slate-700">
+            🔔 Test Alarm
+          </button>
+        </div>
+
+        <!-- Add New Deadline Form -->
+        <form onsubmit="addDeadline(event)" class="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-2.5 mb-3">
+          <input id="dl-title" type="text" required placeholder="Task / Assignment (e.g., DSA Lab Sheet)"
+                 class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="dl-time" type="datetime-local" required
+                   class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none" />
+            <select id="dl-tier" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
+              <option value="30">Normal (+30 XP)</option>
+              <option value="60">Urgent Boss (+60 XP)</option>
+              <option value="100">Critical Raid (+100 XP)</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between pt-0.5">
+            <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+              <input id="dl-recurring" type="checkbox" class="rounded bg-slate-800 border-slate-600 text-indigo-500" />
+              Repeat Daily (24h)
+            </label>
+            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+              + Add Deadline
+            </button>
+          </div>
+        </form>
+
+        <!-- Filter Tabs -->
+        <div class="flex gap-1.5 mb-3 text-[11px]">
+          <button onclick="setFilter('all')" class="filter-tab px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold">All</button>
+          <button onclick="setFilter('daily')" class="filter-tab px-2.5 py-1 rounded-md bg-slate-800 text-slate-300">Daily</button>
+          <button onclick="setFilter('done')" class="filter-tab px-2.5 py-1 rounded-md bg-slate-800 text-slate-300">Cleared</button>
+        </div>
+
+        <!-- Deadlines List -->
+        <div id="deadline-list" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Weekly Streak Chart & Daily Quests -->
+    <section class="lg:col-span-3 flex flex-col gap-5">
+
+      <!-- Weekly Streak Chart -->
+      <div class="glass-panel rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[11px] font-bold uppercase tracking-widest text-emerald-400">Consistency</span>
+          <span class="text-[11px] text-slate-400">Goal: 60m/day</span>
+        </div>
+        <h3 class="font-bold text-sm text-white mb-4">Weekly Study Streak</h3>
+
+        <div id="streak-chart" class="h-36 flex items-end justify-between gap-2 pt-4 pb-1 px-1 border-b border-slate-800"></div>
+        <p class="text-[11px] text-slate-400 mt-2.5 text-center">Tap <b>Today</b> bar to quick-log +15m</p>
+      </div>
+
+      <!-- Daily Guild Quests -->
+      <div class="glass-panel rounded-2xl p-5 flex-1">
+        <span class="text-[11px] font-bold uppercase tracking-widest text-amber-400">Daily Bounties</span>
+        <h3 class="font-bold text-sm text-white mb-3">Quick Guild Quests</h3>
+        <div id="quest-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const RANKS = [
+      { name: 'E-RANK APPRENTICE', minXp: 0, color: '#64748b', perk: 'Base Focus Aura • +0% Bonus XP' },
+      { name: 'D-RANK SCOUT', minXp: 300, color: '#38bdf8', perk: 'Azure Aura • +5% Focus Efficiency' },
+      { name: 'C-RANK VANGUARD', minXp: 700, color: '#34d399', perk: 'Emerald Aura • +10% Focus Efficiency' },
+      { name: 'B-RANK ELITE', minXp: 1200, color: '#a855f7', perk: 'Phantom Aura • +15% Focus Efficiency' },
+      { name: 'A-RANK COMMANDER', minXp: 1700, color: '#f43f5e', perk: 'Crimson Aura • +20% Focus Efficiency' },
+      { name: 'S-RANK GRAND SAGE', minXp: 2200, color: '#f59e0b', perk: 'Sovereign Gold Aura • Max Mastery' }
+    ];
+
+    const defaultDeadlines = [
+      { id: 1, title: 'DSA Problem Set (Trees & Graphs)', due: Date.now() + 2 * 3600 * 1000, xp: 60, recurring: false, done: false, alerted: false },
+      { id: 2, title: 'Daily GATE Aptitude & Revision', due: Date.now() + 5 * 3600 * 1000, xp: 30, recurring: true, done: false, alerted: false }
+    ];
+
+    const defaultQuests = [
+      { id: 'q1', text: 'Complete 1 Focus Block', xp: 40, claimed: false },
+      { id: 'q2', text: 'Clear 1 Boss Deadline', xp: 50, claimed: false },
+      { id: 'q3', text: 'Hit 60m Study Goal Today', xp: 60, claimed: false }
+    ];
+
+    let state = JSON.parse(localStorage.getItem('zenkai_state_v1')) || {
+      xp: 120,
+      streak: 4,
+      totalMinutes: 270,
+      bossesCleared: 3,
+      archetype: 'Code Samurai',
+      weeklyMins: [45, 70, 60, 85, 50, 90, 30],
+      deadlines: defaultDeadlines,
+      quests: defaultQuests
+    };
+
+    let currentFilter = 'all';
+    let timerDuration = 25 * 60;
+    let timeLeft = 25 * 60;
+    let timerInterval = null;
+    let isDemoMode = false;
+
+    function saveState() {
+      localStorage.setItem('zenkai_state_v1', JSON.stringify(state));
+    }
+
+    function resetAllData() {
+      if (confirm('Reset all Zenkai Study XP, streaks, and deadlines?')) {
+        localStorage.removeItem('zenkai_state_v1');
+        location.reload();
+      }
+    }
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.4);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.4);
+        });
+      } catch (e) {}
+    }
+
+    function addXP(amount) {
+      const mult = 1 + Math.min(state.streak * 0.05, 0.5);
+      state.xp += Math.round(amount * mult);
+      saveState();
+      renderAll();
+    }
+
+    function changeArchetype(val) {
+      state.archetype = val;
+      saveState();
+      renderProfile();
+    }
+
+    function renderProfile() {
+      let rankIdx = 0;
+      for (let i = RANKS.length - 1; i >= 0; i--) {
+        if (state.xp >= RANKS[i].minXp) { rankIdx = i; break; }
+      }
+      const currentRank = RANKS[rankIdx];
+      const nextRank = RANKS[rankIdx + 1];
+
+      document.getElementById('rank-badge').textContent = currentRank.name;
+      document.getElementById('rank-badge').style.borderColor = currentRank.color;
+      document.getElementById('rank-badge').style.color = currentRank.color;
+      document.getElementById('avatar-frame').style.borderColor = currentRank.color;
+      document.getElementById('aura-stop-1').setAttribute('stop-color', currentRank.color);
+      document.getElementById('headband-color').setAttribute('fill', currentRank.color);
+      document.getElementById('hunter-title').textContent = state.archetype;
+      document.getElementById('archetype-select').value = state.archetype;
+      document.getElementById('rank-perk').textContent = currentRank.perk;
+
+      document.getElementById('xp-current').textContent = state.xp;
+      if (nextRank) {
+        const span = nextRank.minXp - currentRank.minXp;
+        const progress = Math.min(100, Math.round(((state.xp - currentRank.minXp) / span) * 100));
+        document.getElementById('xp-next').textContent = nextRank.minXp;
+        document.getElementById('xp-bar').style.width = progress + '%';
+        document.getElementById('xp-remaining-text').textContent = `${nextRank.minXp - state.xp} XP to ${nextRank.name}`;
+      } else {
+        document.getElementById('xp-next').textContent = 'MAX';
+        document.getElementById('xp-bar').style.width = '100%';
+        document.getElementById('xp-remaining-text').textContent = 'Maximum Guild Rank Achieved!';
+      }
+
+      document.getElementById('streak-days').textContent = state.streak;
+      document.getElementById('streak-mult').textContent = (1 + Math.min(state.streak * 0
